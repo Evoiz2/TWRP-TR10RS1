@@ -1,0 +1,5 @@
+PRODUCT_MAKEFILES := \
+    $(LOCAL_DIR)/omni_TR10RS1_1.mk
+
+COMMON_LUNCH_CHOICES := \
+    omni_TR10RS1_1-eng

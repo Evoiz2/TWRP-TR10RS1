@@ -1,0 +1,36 @@
+# Hardware init for TWRP 3.7.0_9-0 on Canaima / ECS TR10RS1 (Kernel 6.6 LTS)
+
+service watchdogd /sbin/watchdogd 20 50
+    class core
+    user root
+    group root
+    seclabel u:r:recovery:s0
+
+on early-init
+    # Keep Intel Bay Trail iTCO_wdt fed immediately (BIOS hard-reboots at 60s otherwise)
+    start watchdogd
+    mkdir /config 0500 root root
+    mount configfs none /config
+
+on init
+    mkdir /ESP 0755 root root
+    mkdir /factory 0755 root root
+    mkdir /logs 0755 root root
+    mkdir /external_sd 0755 root root
+    mkdir /usb_otg 0755 root root
+
+on early-fs
+    # Populate /dev/block/by-name/* dynamically across mmcblk0/1/2 + MicroSD + fb0 symlink
+    exec - root root -- /sbin/tr10rs1_init_storage.sh
+
+on boot
+    chown root root /sys/class/backlight/intel_backlight/brightness
+    chmod 0664 /sys/class/backlight/intel_backlight/brightness
+    # Set comfortable default backlight (70/100) so screen is always visible on boot
+    write /sys/class/backlight/intel_backlight/brightness 70
+    chmod 0666 /dev/dri/card0
+    # Re-run storage mapper once more in case external MicroSD probed slightly later
+    exec - root root -- /sbin/tr10rs1_init_storage.sh
+    # Ensure USB ConfigFS UDC controller is detected and bound
+    exec - root root -- /sbin/tr10rs1_usb_udc.sh init
+    setprop sys.usb.config mtp,adb

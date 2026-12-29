@@ -1,0 +1,121 @@
+name: Build TWRP 3.7.0_9-0 (TR10RS1)
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernel_artifact_run_id:
+        description: 'Optional: run_id from a previous TWRP build to reuse lean recovery kernel (leave empty to build)'
+        required: false
+        default: ''
+
+jobs:
+  build-twrp:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Free disk space & prepare build workspace with swap
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android /opt/hostedtoolcache/CodeQL
+          sudo docker system prune -af >/dev/null 2>&1 || true
+          df -h
+          # Pick the mount with the most free space (/mnt on Azure runners vs workspace)
+          AVAIL_MNT=$(df -BG /mnt 2>/dev/null | awk 'NR==2{gsub(/G/,"",$4); print $4}' || echo 0)
+          AVAIL_ROOT=$(df -BG . | awk 'NR==2{gsub(/G/,"",$4); print $4}')
+          if [ "${AVAIL_MNT:-0}" -gt "${AVAIL_ROOT:-0}" ]; then
+            sudo mkdir -p /mnt/twrp_src && sudo chown "$USER:$USER" /mnt/twrp_src
+            echo "TWRP_WORK=/mnt/twrp_src" >> "$GITHUB_ENV"
+          else
+            echo "TWRP_WORK=${{ github.workspace }}/work/twrp_src" >> "$GITHUB_ENV"
+          fi
+          # Add 6 GiB swap for parallel C++/LTO linking
+          if [ ! -f /swapfile_twrp ]; then
+            sudo fallocate -l 6G /swapfile_twrp
+            sudo chmod 600 /swapfile_twrp
+            sudo mkswap /swapfile_twrp
+            sudo swapon /swapfile_twrp
+          fi
+          free -h
+
+      - name: Install TWRP & Kernel 6.6 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache cpio curl flex g++-multilib gcc-10-multilib \
+            git gnupg gperf libelf-dev libncurses5 libssl-dev libxml2-utils lz4 lzop \
+            mkbootimg acpica-tools python2 python3 squashfs-tools unzip xz-utils zip zlib1g-dev
+
+      - name: Restore ccache for recovery kernel
+        if: ${{ inputs.kernel_artifact_run_id == '' }}
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: ccache-${{ runner.os }}-twrp-k66-clang-${{ hashFiles('kernel/**', 'scripts/build_kernel_twrp.sh') }}
+          restore-keys: |
+            ccache-${{ runner.os }}-twrp-k66-clang-
+
+      - name: Configure ccache
+        env:
+          CCACHE_DIR: /home/runner/.cache/ccache
+        run: |
+          mkdir -p "$CCACHE_DIR"
+          ccache -M 2G
+          ccache -z
+
+      - name: Install clang/lld for Kernel 6.6 LTS
+        if: ${{ inputs.kernel_artifact_run_id == '' }}
+        run: |
+          sudo apt-get install -y clang lld llvm
+
+      - name: Download prebuilt TWRP kernel artifact (if run_id provided)
+        if: ${{ inputs.kernel_artifact_run_id != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: tr10rs1-twrp-kernel-6.6
+          path: out/kernel_out
+          run-id: ${{ inputs.kernel_artifact_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build lean Kernel 6.6 LTS + ACPI SSDT (Goodix GT9271)
+        if: ${{ inputs.kernel_artifact_run_id == '' }}
+        env:
+          CC_BIN: clang
+          LLVM: "1"
+          USE_CCACHE: "1"
+          CCACHE_DIR: /home/runner/.cache/ccache
+          CCACHE_COMPRESS: "1"
+          CCACHE_BASEDIR: ${{ github.workspace }}
+          KBUILD_BUILD_TIMESTAMP: "Thu Jan 1 00:00:00 UTC 1970"
+        run: |
+          chmod +x scripts/build_kernel_twrp.sh
+          ./scripts/build_kernel_twrp.sh
+
+      - name: Upload reusable TWRP kernel artifact
+        if: ${{ inputs.kernel_artifact_run_id == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: tr10rs1-twrp-kernel-6.6
+          path: out/kernel_out
+          retention-days: 14
+
+      - name: Build TWRP 3.7.0_9-0 & package release ZIP
+        run: |
+          chmod +x scripts/build_twrp.sh
+          ./scripts/build_twrp.sh
+
+      - name: Upload standalone twrp_recovery.img
+        uses: actions/upload-artifact@v4
+        with:
+          name: twrp-3.7.0-tr10rs1-img
+          path: out/TWRP_3.7.0_TR10RS1/twrp_recovery.img
+          retention-days: 30
+
+      - name: Upload complete TWRP package (img + esp + installers)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TWRP-3.7.0-TR10RS1
+          path: |
+            out/TWRP.3.7.0.TR10RS1.zip
+            out/TWRP.3.7.0.TR10RS1.zip.sha256
+          retention-days: 30

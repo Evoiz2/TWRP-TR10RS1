@@ -1,0 +1,7 @@
+out/
+work/
+device/ecs/TR10RS1_1/prebuilt/bzImage
+*.tmp
+*.img
+*.zip
+*.sha256
