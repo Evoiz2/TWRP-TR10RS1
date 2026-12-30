@@ -77,18 +77,20 @@ new_bgra = """#elif defined(RECOVERY_BGRA)
 if old_bgra in s:
     s = s.replace(old_bgra, new_bgra, 1)
 
-# 3) Remove duplicate drmModeFreeResources(res) after res is already freed at the top of surface alloc
-parts = s.split("drmModeFreeResources(res);", 1)
-if len(parts) == 2:
-    # Keep the first free right before drm_create_surface, remove duplicate frees in subsequent error paths
-    after = parts[1].replace("        drmModeFreeResources(res);\n", "")
-    s = parts[0] + "drmModeFreeResources(res);" + after
+# 3) Remove duplicate drmModeFreeResources(res) AFTER line 442 already freed res (lines 449, 459, 471)
+anchor = "    drm_surfaces[0] = drm_create_surface(width, height);"
+assert anchor in s, "FATAL: drm_create_surface anchor not found in graphics_drm.cpp"
+before, after = s.split(anchor, 1)
+removed = after.count("        drmModeFreeResources(res);\n")
+assert removed == 3, f"FATAL: expected 3 duplicate drmModeFreeResources(res) after anchor, got {removed}"
+after = after.replace("        drmModeFreeResources(res);\n", "")
+s = before + anchor + after
 
 assert "mmap64(NULL," in s, "FATAL: mmap64 patch failed in graphics_drm.cpp"
-assert s.count("drmModeFreeResources(res);") == 1, f"FATAL: expected 1 drmModeFreeResources(res), got {s.count('drmModeFreeResources(res);')}"
+assert "GGL_PIXEL_FORMAT_BGRA_8888" in s, "FATAL: BGRA patch failed in graphics_drm.cpp"
 if s != orig:
     open(p, "w", encoding="utf-8", newline="\n").write(s)
-print("Patched graphics_drm.cpp cleanly (mmap64 + BGRA + double-free removed)")
+print(f"Patched graphics_drm.cpp cleanly (mmap64 + BGRA + removed {removed} double-frees)")
 PYEOF
 
 echo "[4/6] Building TWRP 3.7.0_9-0 (omni_TR10RS1_1-eng, x86 silvermont)..."
