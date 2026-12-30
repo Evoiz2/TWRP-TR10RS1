@@ -7,14 +7,16 @@ service watchdogd /sbin/watchdogd 20 50
     seclabel u:r:recovery:s0
 
 on early-init
-    # Keep Intel Bay Trail iTCO_wdt fed immediately (BIOS hard-reboots at 60s otherwise)
+    # Feed Intel Bay Trail ACPI WDAT / iTCO watchdog immediately (BIOS hard-reboots at 60s otherwise)
     start watchdogd
-    mkdir /config 0500 root root
-    mount configfs none /config
+    mkdir /sys/kernel/config 0755 root root
+    mount configfs none /sys/kernel/config
 
 on init
+    start watchdogd
     mkdir /ESP 0755 root root
     mkdir /factory 0755 root root
+    mkdir /config 0755 root root
     mkdir /logs 0755 root root
     mkdir /external_sd 0755 root root
     mkdir /usb_otg 0755 root root
@@ -31,6 +33,6 @@ on boot
     chmod 0666 /dev/dri/card0
     # Re-run storage mapper once more in case external MicroSD probed slightly later
     exec - root root -- /sbin/tr10rs1_init_storage.sh
-    # Ensure USB ConfigFS UDC controller is detected and bound
+    # Start USB in ADB mode first so ADB enumerates immediately; TWRP Enable_MTP() upgrades to mtp,adb
     exec - root root -- /sbin/tr10rs1_usb_udc.sh init
-    setprop sys.usb.config mtp,adb
+    setprop sys.usb.config adb

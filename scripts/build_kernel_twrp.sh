@@ -66,7 +66,9 @@ for req in CONFIG_64BIT CONFIG_IA32_EMULATION CONFIG_MSILVERMONT CONFIG_KERNEL_X
            CONFIG_RD_GZIP CONFIG_RD_LZMA CONFIG_RD_XZ CONFIG_EFI_BOOTLOADER_CONTROL \
            CONFIG_DRM_I915 CONFIG_DRM_FBDEV_EMULATION CONFIG_PWM_LPSS CONFIG_BACKLIGHT_PWM \
            CONFIG_ACPI_TABLE_UPGRADE CONFIG_PINCTRL_BAYTRAIL CONFIG_TOUCHSCREEN_GOODIX \
-           CONFIG_ITCO_WDT CONFIG_IIO CONFIG_AXP288_ADC CONFIG_AXP288_FUEL_GAUGE \
+           CONFIG_INPUT_SOC_BUTTON_ARRAY CONFIG_KEYBOARD_GPIO CONFIG_ASHMEM \
+           CONFIG_WDAT_WDT CONFIG_ITCO_WDT CONFIG_INTEL_SOC_DTS_THERMAL \
+           CONFIG_IIO CONFIG_AXP288_ADC CONFIG_AXP288_FUEL_GAUGE \
            CONFIG_AXP288_CHARGER CONFIG_EXTCON_AXP288 CONFIG_INPUT_AXP20X_PEK \
            CONFIG_MMC_BLOCK CONFIG_EXT4_FS CONFIG_F2FS_FS CONFIG_EXFAT_FS \
            CONFIG_NTFS3_FS CONFIG_FUSE_FS CONFIG_USB_DWC3 CONFIG_PHY_TUSB1210 CONFIG_USB_XHCI_HCD \
@@ -90,12 +92,13 @@ fi
 cp arch/x86/boot/bzImage "$OUT_DIR/bzImage"
 popd >/dev/null
 
-echo "[4/4] Compiling ACPI SSDT (Goodix GT9271) & early initrd CPIO..."
+echo "[4/4] Compiling ACPI SSDT (Goodix GT9271 -> touch.aml) & early initrd CPIO..."
 ACPI_STAGE="$ROOT_DIR/work/acpi_stage"
 rm -rf "$ACPI_STAGE"
 mkdir -p "$ACPI_STAGE/kernel/firmware/acpi"
-iasl -p "$ACPI_STAGE/kernel/firmware/acpi/goodix_gt9271" "$ROOT_DIR/kernel/acpi/goodix_gt9271.asl"
-cp "$ACPI_STAGE/kernel/firmware/acpi/goodix_gt9271.aml" "$OUT_DIR/goodix_gt9271.aml"
+# Keep filename <= 18 chars (touch.aml) to avoid Linux MAX_CPIO_FILE_NAME warning
+iasl -p "$ACPI_STAGE/kernel/firmware/acpi/touch" "$ROOT_DIR/kernel/acpi/goodix_gt9271.asl"
+cp "$ACPI_STAGE/kernel/firmware/acpi/touch.aml" "$OUT_DIR/touch.aml"
 
 pushd "$ACPI_STAGE" >/dev/null
 find kernel | sort | cpio -o -H newc > "$OUT_DIR/acpi_override.cpio"

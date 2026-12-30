@@ -33,7 +33,7 @@ DefinitionBlock ("", "SSDT", 2, "CUSTOM", "TR10GTCH", 0x00000001)
                 Name (RBUF, ResourceTemplate ()
                 {
                     I2cSerialBus (0x005D, ControllerInitiated, 0x00061A80,
-                        AddressingMode7Bit, "\_SB.I2C4",
+                        AddressingMode7Bit, "\\_SB.I2C4",
                         0x00, ResourceConsumer, ,
                         )
                     /*
@@ -43,13 +43,13 @@ DefinitionBlock ("", "SSDT", 2, "CUSTOM", "TR10GTCH", 0x00000001)
                      * IRQF_TRIGGER_FALLING leido del chip (TRIGGER: 0x01).
                      */
                     GpioInt (Edge, ActiveHigh, Exclusive, PullDefault, 0x0000,
-                        "\_SB.GPO2", 0x00, ResourceConsumer, ,
+                        "\\_SB.GPO2", 0x00, ResourceConsumer, ,
                         )
                         {
                             0x0003
                         }
                     GpioIo (Exclusive, PullDefault, 0x0000, 0x0000, IoRestrictionNone,
-                        "\_SB.GPO1", 0x00, ResourceConsumer, ,
+                        "\\_SB.GPO1", 0x00, ResourceConsumer, ,
                         )
                         {
                             0x001A

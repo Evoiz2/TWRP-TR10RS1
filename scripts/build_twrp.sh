@@ -44,12 +44,52 @@ if [ ! -d ".repo" ]; then
 fi
 python3 "$(command -v repo)" sync -c -j"$(nproc)" --force-sync --no-clone-bundle --no-tags
 
-echo "[3/6] Installing TR10RS1 device tree into $TWRP_WORK/device/ecs/TR10RS1_1..."
+echo "[3/6] Installing TR10RS1 device tree & patching minuitwrp/graphics_drm.cpp..."
 rm -rf "$TWRP_WORK/device/ecs/TR10RS1_1"
 mkdir -p "$TWRP_WORK/device/ecs"
 cp -a "$ROOT_DIR/device/ecs/TR10RS1_1" "$TWRP_WORK/device/ecs/TR10RS1_1"
 chmod 0755 "$TWRP_WORK/device/ecs/TR10RS1_1/recovery/root/sbin/"*.sh
 chmod 0750 "$TWRP_WORK/device/ecs/TR10RS1_1/recovery/root/"init.recovery.*.rc
+
+# Patch upstream TWRP 9.0 minuitwrp/graphics_drm.cpp bugs verified on 32-bit x86 + 64-bit i915:
+#  1) Replace 32-bit mmap() with mmap64() so 64-bit i915 GEM dumb buffer offsets (>4 GiB) map cleanly
+#  2) Fix RECOVERY_BGRA pixel format: DRM_FORMAT_ARGB8888 in memory is B,G,R,A = GGL_PIXEL_FORMAT_BGRA_8888
+#  3) Remove 3 duplicate drmModeFreeResources(res) calls in drm_init() error paths (upstream double-free
+#     that poisoned jemalloc 16-byte tcache and crashed FT_Add_Module with SEGV_ACCERR on mmap failure)
+python3 - "$TWRP_WORK/bootable/recovery/minuitwrp/graphics_drm.cpp" << 'PYEOF'
+import sys, re
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+orig = s
+
+# 1) mmap -> mmap64 for 64-bit map_dumb.offset on 32-bit x86
+s = re.sub(r'(\s+)mmap\(NULL,', r'\1mmap64(NULL,', s, count=1)
+
+# 2) Fix BGRA color order in DRM mode (DRM_FORMAT_ARGB8888 == little-endian B,G,R,A == GGL_PIXEL_FORMAT_BGRA_8888)
+old_bgra = """#elif defined(RECOVERY_BGRA)
+    format = DRM_FORMAT_ARGB8888;
+    base_format = GGL_PIXEL_FORMAT_RGBA_8888;
+    printf("setting DRM_FORMAT_ARGB8888 and GGL_PIXEL_FORMAT_RGBA_8888\\n");"""
+new_bgra = """#elif defined(RECOVERY_BGRA)
+    format = DRM_FORMAT_ARGB8888;
+    base_format = GGL_PIXEL_FORMAT_BGRA_8888;
+    printf("setting DRM_FORMAT_ARGB8888 and GGL_PIXEL_FORMAT_BGRA_8888\\n");"""
+if old_bgra in s:
+    s = s.replace(old_bgra, new_bgra, 1)
+
+# 3) Remove duplicate drmModeFreeResources(res) after res is already freed at the top of surface alloc
+parts = s.split("drmModeFreeResources(res);", 1)
+if len(parts) == 2:
+    # Keep the first free right before drm_create_surface, remove duplicate frees in subsequent error paths
+    after = parts[1].replace("        drmModeFreeResources(res);\n", "")
+    s = parts[0] + "drmModeFreeResources(res);" + after
+
+assert "mmap64(NULL," in s, "FATAL: mmap64 patch failed in graphics_drm.cpp"
+assert s.count("drmModeFreeResources(res);") == 1, f"FATAL: expected 1 drmModeFreeResources(res), got {s.count('drmModeFreeResources(res);')}"
+if s != orig:
+    open(p, "w", encoding="utf-8", newline="\n").write(s)
+print("Patched graphics_drm.cpp cleanly (mmap64 + BGRA + double-free removed)")
+PYEOF
 
 echo "[4/6] Building TWRP 3.7.0_9-0 (omni_TR10RS1_1-eng, x86 silvermont)..."
 # Android 9 build system requires python -> python2 and LC_ALL=C (prevents glibc 2.35 bison crash)
@@ -122,7 +162,7 @@ popd >/dev/null
 gzip -9 -c "$RAMDISK_CPIO" > "$OUT_DIR/ramdisk-twrp.cpio.gz"
 cat "$KERNEL_OUT/acpi_override.cpio" "$OUT_DIR/ramdisk-twrp.cpio.gz" > "$OUT_DIR/ramdisk_gz.img"
 
-CMDLINE="nokaslr mitigations=off audit=0 nmi_watchdog=0 quiet loglevel=3 vt.global_cursor_default=0 reboot=efi,warm androidboot.selinux=permissive selinux=0 androidboot.hardware=TR10RS1_1 androidboot.bootmedia=sdcard androidboot.spid=0000:0000:0000:0007:0000:0007 androidboot.serialno=01234567890123456789 panic=40 i915.modeset=1 drm.vblankoffdelay=1"
+CMDLINE="nokaslr mitigations=off audit=0 nmi_watchdog=0 quiet loglevel=3 vt.global_cursor_default=0 reboot=efi,warm security=selinux androidboot.selinux=permissive androidboot.hardware=TR10RS1_1 androidboot.bootmedia=sdcard androidboot.spid=0000:0000:0000:0007:0000:0007 androidboot.serialno=01234567890123456789 panic=40 i915.modeset=1 drm.vblankoffdelay=1"
 
 build_img() {
   local ram_in="$1"

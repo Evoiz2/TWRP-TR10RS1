@@ -19,5 +19,4 @@ PRODUCT_DEFAULT_PROPERTY_OVERRIDES += \
     ro.debuggable=1 \
     persist.sys.timezone=America/Caracas \
     sys.usb.configfs=1 \
-    persist.sys.usb.config=mtp,adb \
-    sys.usb.config=mtp,adb
+    persist.sys.usb.config=adb

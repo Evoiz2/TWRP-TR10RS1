@@ -20,7 +20,7 @@ TARGET_PREBUILT_KERNEL := $(DEVICE_PATH)/prebuilt/bzImage
 BOARD_KERNEL_BASE := 0x80000000
 BOARD_KERNEL_PAGESIZE := 2048
 BOARD_MKBOOTIMG_ARGS := --kernel_offset 0x00008000 --ramdisk_offset 0x02000000 --tags_offset 0x00000100
-BOARD_KERNEL_CMDLINE := nokaslr mitigations=off audit=0 nmi_watchdog=0 quiet loglevel=3 vt.global_cursor_default=0 reboot=efi,warm androidboot.selinux=permissive selinux=0 androidboot.hardware=TR10RS1_1 androidboot.bootmedia=sdcard androidboot.spid=0000:0000:0000:0007:0000:0007 androidboot.serialno=01234567890123456789 panic=40 i915.modeset=1 drm.vblankoffdelay=1
+BOARD_KERNEL_CMDLINE := nokaslr mitigations=off audit=0 nmi_watchdog=0 quiet loglevel=3 vt.global_cursor_default=0 reboot=efi,warm security=selinux androidboot.selinux=permissive androidboot.hardware=TR10RS1_1 androidboot.bootmedia=sdcard androidboot.spid=0000:0000:0000:0007:0000:0007 androidboot.serialno=01234567890123456789 panic=40 i915.modeset=1 drm.vblankoffdelay=1
 
 # Exact GPT partition sizes from flash/partition.tbl (512-byte sectors)
 # recovery = 49152 sectors = 25,165,824 bytes (24.0 MiB HARD LIMIT)
@@ -58,7 +58,7 @@ TW_USE_TOOLBOX := true
 TW_INCLUDE_NTFS_3G := true
 TW_NO_EXFAT_FUSE := false
 TW_EXCLUDE_DEFAULT_USB_INIT := true
-TARGET_USE_CUSTOM_LUN_FILE_PATH := /config/usb_gadget/g1/functions/mass_storage.0/lun.%d/file
+TARGET_USE_CUSTOM_LUN_FILE_PATH := /sys/kernel/config/usb_gadget/g1/functions/mass_storage.0/lun.%d/file
 
 # Size trims to keep recovery.img well under 24 MiB without losing any recovery functionality
 TW_EXCLUDE_SUPERSU := true
