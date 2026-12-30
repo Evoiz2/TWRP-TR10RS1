@@ -36,13 +36,13 @@ BOARD_CACHEIMAGE_FILE_SYSTEM_TYPE := ext4
 
 # TWRP 3.7.0_9-0 core configuration
 RECOVERY_VARIANT := twrp
-TW_DEVICE_VERSION := -TR10RS1
+TW_DEVICE_VERSION := TR10RS1
 TW_THEME := landscape_hdpi
 TW_EXTRA_LANGUAGES := true
 TW_DEFAULT_LANGUAGE := es
 
-# Display & Graphics: Intel Bay Trail i915 eDP 1280x800 (32-bit XRGB8888 / BGRA_8888)
-TARGET_RECOVERY_PIXEL_FORMAT := "BGRA_8888"
+# Display & Graphics: Intel Bay Trail i915drmfb 1280x800 (auto-detects vi.red.offset=16 -> GGL_PIXEL_FORMAT_BGRA_8888
+# natively inside pixelflinger WITHOUT triggering RECOVERY_BGRA's slow 4 MB per-frame CPU byte-swap loop!)
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/root/etc/twrp.fstab
 TW_BRIGHTNESS_PATH := "/sys/class/backlight/intel_backlight/brightness"
 TW_MAX_BRIGHTNESS := 100

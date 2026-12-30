@@ -75,6 +75,41 @@ if s != orig:
 print("Patched graphics_drm.cpp cleanly (direct i915drmfb fbdev backend)")
 PYEOF
 
+# Patch graphics_fbdev.cpp: avoid redundant blank/unblank cycle during fbdev_init (prevents boot flicker / DPLL warning)
+python3 - "$TWRP_WORK/bootable/recovery/minuitwrp/graphics_fbdev.cpp" << 'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+target = "    fbdev_blank(backend, true);\n    fbdev_blank(backend, false);\n"
+if target in s:
+    s = s.replace(target, "    // TR10RS1: skip redundant boot blank/unblank cycle on i915drmfb\n", 1)
+    open(p, "w", encoding="utf-8", newline="\n").write(s)
+    print("Patched graphics_fbdev.cpp cleanly (skipped boot blank/unblank)")
+PYEOF
+
+# Patch landscape_hdpi/ui.xml font sizes (live-verified on 1280x800 so Spanish button/slider texts never overflow)
+python3 - "$TWRP_WORK/bootable/recovery/gui/theme/landscape_hdpi/ui.xml" << 'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+repls = [
+    ('name="font_l" filename="RobotoCondensed-Regular.ttf" size="42"', 'name="font_l" filename="RobotoCondensed-Regular.ttf" size="34"'),
+    ('name="font_m" filename="RobotoCondensed-Regular.ttf" size="32"', 'name="font_m" filename="RobotoCondensed-Regular.ttf" size="26"'),
+    ('name="font_s" filename="RobotoCondensed-Regular.ttf" size="28"', 'name="font_s" filename="RobotoCondensed-Regular.ttf" size="23"'),
+    ('name="fixed" filename="DroidSansMono.ttf" size="26"', 'name="fixed" filename="DroidSansMono.ttf" size="22"'),
+    ('name="keylabel" filename="RobotoCondensed-Regular.ttf" size="50"', 'name="keylabel" filename="RobotoCondensed-Regular.ttf" size="44"'),
+    ('name="keylabel-small" filename="RobotoCondensed-Regular.ttf" size="42"', 'name="keylabel-small" filename="RobotoCondensed-Regular.ttf" size="36"'),
+]
+changed = 0
+for old, new in repls:
+    if old in s:
+        s = s.replace(old, new, 1)
+        changed += 1
+assert changed == len(repls), f"FATAL: expected {len(repls)} font replacements in ui.xml, got {changed}"
+open(p, "w", encoding="utf-8", newline="\n").write(s)
+print(f"Patched landscape_hdpi/ui.xml cleanly ({changed} Spanish-friendly font sizes)")
+PYEOF
+
 echo "[4/6] Building TWRP 3.7.0_9-0 (omni_TR10RS1_1-eng, x86 silvermont)..."
 # Android 9 build system requires python -> python2 and LC_ALL=C (prevents glibc 2.35 bison crash)
 PY2_BIN="$TWRP_WORK/.py2bin"
