@@ -8,10 +8,9 @@
 
 - **Núcleo TWRP `3.7.0_9-0` (`x86` Silvermont SSE4.2, sin AVX):** interfaz Material moderna (`landscape_hdpi` 16:10 nativo para `1280x800`), idioma **español por defecto**, `e2fsprogs` moderno compatible con particiones `ext4` de Android 8.1 y Android 11 (`metadata_csum`), `F2FS`, `exFAT` (nativo del kernel 6.6 + FUSE), `NTFS-3G` y `ADB Sideload` moderno.
 - **Kernel Linux 6.6 LTS dedicado (`Evoiz2/kernel-tr10rs1-6.6`):**
-  - **Táctil Goodix GT9271:** ACPI SSDT temprano (`acpi_override.cpio`) + firmware `goodix_9271_cfg.bin` embebido en `bzImage` y en el ramdisk.
-  - **Pantalla `i915` (`1280x800`, `BGRA_8888`) y brillo real:** `/sys/class/backlight/intel_backlight/brightness` (`0..100`) con parche `TR10RS1_PWM_LPSS_ZERO_OFF`.
-  - **Batería calibrada (`axp288_fuel_gauge`) y botón Power con debounce de 60 ms (`axp20x-pek`).**
-  - **Watchdog `iTCO_wdt` (`/sbin/watchdogd 20 50`):** impide reinicios de BIOS a los 60 segundos.
+  - **Táctil Goodix GT9271 y botones físicos:** ACPI SSDT temprano (`touch.aml`), firmware `goodix_9271_cfg.bin` embebido en `bzImage`, botón Power con debounce de 60 ms (`axp20x-pek`) y botones Volumen +/- (`soc_button_array` / `gpio-keys`).
+  - **Pantalla `i915` (`1280x800`, `BGRA_8888`), brillo real y temperatura CPU:** `/sys/class/backlight/intel_backlight/brightness` (`0..100`) con parche `TR10RS1_PWM_LPSS_ZERO_OFF` y sensor térmico `soc_dts0`.
+  - **Batería calibrada (`axp288_fuel_gauge`) y Watchdog ACPI `WDAT` / `iTCO_wdt` (`/sbin/watchdogd 20 50`):** impide reinicios de BIOS a los 60 segundos.
   - **USB ConfigFS (`ADB` + `MTP` vía `ffs.adb`/`ffs.mtp`) y USB-OTG Host (`xHCI`):** soporte completo para transferencia MTP por cable, pendrives OTG (`/usb_otg`), ratón y teclado USB.
   - **Mapeo dinámico `/dev/block/by-name/*`:** resuelve las 16 particiones GPT por `PARTNAME` (inmune a cambios de orden `mmcblk0/1/2` con MicroSD insertada) manteniendo compatibilidad con `TR10FMT1`/`TR10DATA`.
   - **`Reboot → Bootloader (Droidboot)` y `Reboot → Recovery` funcionales** gracias a la corrección UTF-16 NUL en `efibc`.

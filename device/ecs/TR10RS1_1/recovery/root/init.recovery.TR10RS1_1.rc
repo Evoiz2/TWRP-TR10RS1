@@ -6,11 +6,35 @@ service watchdogd /sbin/watchdogd 20 50
     group root
     seclabel u:r:recovery:s0
 
+service tr10rs1_usb_bind /sbin/tr10rs1_usb_udc.sh bind
+    oneshot
+    disabled
+    user root
+    group root
+    seclabel u:r:recovery:s0
+
 on early-init
-    # Feed Intel Bay Trail ACPI WDAT / iTCO watchdog immediately (BIOS hard-reboots at 60s otherwise)
+    # Feed Intel Bay Trail ACPI WDAT / iTCO watchdog immediately
     start watchdogd
     mkdir /sys/kernel/config 0755 root root
     mount configfs none /sys/kernel/config
+    # Create USB ConfigFS gadget + ffs.adb + ffs.mtp BEFORE init.rc "on fs" mounts functionfs
+    mkdir /sys/kernel/config/usb_gadget/g1 0770 shell shell
+    write /sys/kernel/config/usb_gadget/g1/idVendor 0x8087
+    write /sys/kernel/config/usb_gadget/g1/idProduct 0x09ef
+    write /sys/kernel/config/usb_gadget/g1/bcdUSB 0x0200
+    mkdir /sys/kernel/config/usb_gadget/g1/strings/0x409 0770 shell shell
+    write /sys/kernel/config/usb_gadget/g1/strings/0x409/manufacturer ECS
+    write /sys/kernel/config/usb_gadget/g1/strings/0x409/product TR10RS1
+    mkdir /sys/kernel/config/usb_gadget/g1/functions/ffs.adb
+    mkdir /sys/kernel/config/usb_gadget/g1/functions/ffs.mtp
+    mkdir /sys/kernel/config/usb_gadget/g1/configs/b.1 0770 shell shell
+    mkdir /sys/kernel/config/usb_gadget/g1/configs/b.1/strings/0x409 0770 shell shell
+    write /sys/kernel/config/usb_gadget/g1/configs/b.1/MaxPower 500
+    write /sys/kernel/config/usb_gadget/g1/os_desc/use 1
+    write /sys/kernel/config/usb_gadget/g1/os_desc/b_vendor_code 0x1
+    write /sys/kernel/config/usb_gadget/g1/os_desc/qw_sign "MSFT100"
+    symlink /sys/kernel/config/usb_gadget/g1/configs/b.1 /sys/kernel/config/usb_gadget/g1/os_desc/b.1
 
 on init
     start watchdogd
@@ -23,16 +47,15 @@ on init
 
 on early-fs
     # Populate /dev/block/by-name/* dynamically across mmcblk0/1/2 + MicroSD + fb0 symlink
-    exec - root root -- /sbin/tr10rs1_init_storage.sh
+    exec u:r:recovery:s0 root root -- /sbin/tr10rs1_init_storage.sh
 
 on boot
     chown root root /sys/class/backlight/intel_backlight/brightness
     chmod 0664 /sys/class/backlight/intel_backlight/brightness
     # Set comfortable default backlight (70/100) so screen is always visible on boot
     write /sys/class/backlight/intel_backlight/brightness 70
-    chmod 0666 /dev/dri/card0
     # Re-run storage mapper once more in case external MicroSD probed slightly later
-    exec - root root -- /sbin/tr10rs1_init_storage.sh
-    # Start USB in ADB mode first so ADB enumerates immediately; TWRP Enable_MTP() upgrades to mtp,adb
-    exec - root root -- /sbin/tr10rs1_usb_udc.sh init
+    exec u:r:recovery:s0 root root -- /sbin/tr10rs1_init_storage.sh
+    write /sys/kernel/config/usb_gadget/g1/strings/0x409/serialnumber ${ro.serialno}
+    # Start USB in ADB mode immediately; TWRP Enable_MTP() upgrades to mtp,adb when ready
     setprop sys.usb.config adb

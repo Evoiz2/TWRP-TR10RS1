@@ -51,46 +51,28 @@ cp -a "$ROOT_DIR/device/ecs/TR10RS1_1" "$TWRP_WORK/device/ecs/TR10RS1_1"
 chmod 0755 "$TWRP_WORK/device/ecs/TR10RS1_1/recovery/root/sbin/"*.sh
 chmod 0750 "$TWRP_WORK/device/ecs/TR10RS1_1/recovery/root/"init.recovery.*.rc
 
-# Patch upstream TWRP 9.0 minuitwrp/graphics_drm.cpp bugs verified on 32-bit x86 + 64-bit i915:
-#  1) Replace 32-bit mmap() with mmap64() so 64-bit i915 GEM dumb buffer offsets (>4 GiB) map cleanly
-#  2) Fix RECOVERY_BGRA pixel format: DRM_FORMAT_ARGB8888 in memory is B,G,R,A = GGL_PIXEL_FORMAT_BGRA_8888
-#  3) Remove 3 duplicate drmModeFreeResources(res) calls in drm_init() error paths (upstream double-free
-#     that poisoned jemalloc 16-byte tcache and crashed FT_Add_Module with SEGV_ACCERR on mmap failure)
+# Patch upstream TWRP 9.0 minuitwrp/graphics_drm.cpp for Intel Bay Trail i915 + 32-bit x86:
+#  - TWRP 9.0's drm_flip() calls non-blocking drmModePageFlip(..., 0, NULL), which returns -EBUSY (-16)
+#    on i915 and causes gr_flip() to SIGSEGV on NULL. Returning NULL cleanly from drm_init() skips DRM
+#    without touching /dev/dri/card0 or hitting the upstream drmModeFreeResources(res) double-free,
+#    going straight to the hardware-verified i915drmfb fbdev backend (1280x800 BGRA_8888, zero warnings).
 python3 - "$TWRP_WORK/bootable/recovery/minuitwrp/graphics_drm.cpp" << 'PYEOF'
-import sys, re
+import sys
 p = sys.argv[1]
 s = open(p, "r", encoding="utf-8").read()
 orig = s
 
-# 1) mmap -> mmap64 for 64-bit map_dumb.offset on 32-bit x86
-s = re.sub(r'(\s+)mmap\(NULL,', r'\1mmap64(NULL,', s, count=1)
+target = "static GRSurface* drm_init(minui_backend* backend __unused) {"
+replacement = """static GRSurface* drm_init(minui_backend* backend __unused) {
+    // TR10RS1: skip legacy non-blocking DRM pageflip (-EBUSY on i915) and use verified i915drmfb fbdev
+    return NULL;"""
+assert target in s, "FATAL: drm_init signature not found in graphics_drm.cpp"
+if "TR10RS1: skip legacy non-blocking DRM" not in s:
+    s = s.replace(target, replacement, 1)
 
-# 2) Fix BGRA color order in DRM mode (DRM_FORMAT_ARGB8888 == little-endian B,G,R,A == GGL_PIXEL_FORMAT_BGRA_8888)
-old_bgra = """#elif defined(RECOVERY_BGRA)
-    format = DRM_FORMAT_ARGB8888;
-    base_format = GGL_PIXEL_FORMAT_RGBA_8888;
-    printf("setting DRM_FORMAT_ARGB8888 and GGL_PIXEL_FORMAT_RGBA_8888\\n");"""
-new_bgra = """#elif defined(RECOVERY_BGRA)
-    format = DRM_FORMAT_ARGB8888;
-    base_format = GGL_PIXEL_FORMAT_BGRA_8888;
-    printf("setting DRM_FORMAT_ARGB8888 and GGL_PIXEL_FORMAT_BGRA_8888\\n");"""
-if old_bgra in s:
-    s = s.replace(old_bgra, new_bgra, 1)
-
-# 3) Remove duplicate drmModeFreeResources(res) AFTER line 442 already freed res (lines 449, 459, 471)
-anchor = "    drm_surfaces[0] = drm_create_surface(width, height);"
-assert anchor in s, "FATAL: drm_create_surface anchor not found in graphics_drm.cpp"
-before, after = s.split(anchor, 1)
-removed = after.count("        drmModeFreeResources(res);\n")
-assert removed == 3, f"FATAL: expected 3 duplicate drmModeFreeResources(res) after anchor, got {removed}"
-after = after.replace("        drmModeFreeResources(res);\n", "")
-s = before + anchor + after
-
-assert "mmap64(NULL," in s, "FATAL: mmap64 patch failed in graphics_drm.cpp"
-assert "GGL_PIXEL_FORMAT_BGRA_8888" in s, "FATAL: BGRA patch failed in graphics_drm.cpp"
 if s != orig:
     open(p, "w", encoding="utf-8", newline="\n").write(s)
-print(f"Patched graphics_drm.cpp cleanly (mmap64 + BGRA + removed {removed} double-frees)")
+print("Patched graphics_drm.cpp cleanly (direct i915drmfb fbdev backend)")
 PYEOF
 
 echo "[4/6] Building TWRP 3.7.0_9-0 (omni_TR10RS1_1-eng, x86 silvermont)..."
