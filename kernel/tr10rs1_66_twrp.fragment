@@ -10,7 +10,9 @@ CONFIG_MSILVERMONT=y
 CONFIG_NR_CPUS=4
 # CONFIG_NUMA is not set
 # CONFIG_RANDOMIZE_BASE is not set
-# CONFIG_MODULES is not set
+# Keep CONFIG_MODULES=y so irrelevant =m drivers in android-x86_64_defconfig are NOT forced =y into bzImage!
+# (build_kernel_twrp.sh only builds `make bzImage`, keeping bzImage ~7.5 MiB instead of 17 MiB)
+CONFIG_MODULES=y
 
 # --- Compresion compacta de kernel y soporte completo de ramdisk (GZIP / LZMA / XZ / LZ4) ---
 # CONFIG_KERNEL_GZIP is not set

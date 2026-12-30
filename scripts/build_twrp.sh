@@ -76,7 +76,7 @@ export WITH_TWRP=true
 set +u
 source build/envsetup.sh
 lunch omni_TR10RS1_1-eng
-mka -j"$(nproc)" recoveryimage watchdogd
+mka -j"$(nproc)" recoveryimage
 set -u
 
 PROD_OUT="$TWRP_WORK/out/target/product/TR10RS1_1"
@@ -88,21 +88,13 @@ STAGE_ROOT="$OUT_DIR/recovery_root_stage"
 rm -rf "$STAGE_ROOT"
 cp -a "$PROD_OUT/recovery/root" "$STAGE_ROOT"
 
-# Guarantee /sbin/watchdogd is present (prevents 60s Bay Trail BIOS iTCO_wdt reboot!)
-if [ ! -x "$STAGE_ROOT/sbin/watchdogd" ]; then
-  for cand in \
-    "$PROD_OUT/root/sbin/watchdogd" \
-    "$PROD_OUT/system/bin/watchdogd" \
-    "$PROD_OUT/obj/EXECUTABLES/watchdogd_intermediates/watchdogd"; do
-    if [ -x "$cand" ]; then
-      cp -a "$cand" "$STAGE_ROOT/sbin/watchdogd"
-      chmod 0750 "$STAGE_ROOT/sbin/watchdogd"
-      echo "Installed watchdogd from $cand"
-      break
-    fi
-  done
+# Guarantee /sbin/watchdogd symlink -> ../init (Android 9 init multi-call binary; feeds Bay Trail iTCO_wdt!)
+test -x "$STAGE_ROOT/init" || { echo "FATAL: /init missing in TWRP ramdisk!" >&2; exit 1; }
+if [ ! -e "$STAGE_ROOT/sbin/watchdogd" ]; then
+  ln -sf ../init "$STAGE_ROOT/sbin/watchdogd"
+  echo "Created /sbin/watchdogd -> ../init symlink"
 fi
-test -x "$STAGE_ROOT/sbin/watchdogd" || { echo "FATAL: /sbin/watchdogd missing in TWRP ramdisk!" >&2; exit 1; }
+test -e "$STAGE_ROOT/sbin/watchdogd" || { echo "FATAL: /sbin/watchdogd missing in TWRP ramdisk!" >&2; exit 1; }
 
 # Guarantee Goodix touch config & TR10RS1 init/scripts are in place with strict permissions
 mkdir -p "$STAGE_ROOT/lib/firmware" "$STAGE_ROOT/etc/firmware" "$STAGE_ROOT/vendor/firmware"

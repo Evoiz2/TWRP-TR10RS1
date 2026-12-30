@@ -8,11 +8,8 @@ PRODUCT_MODEL := TR10RS1
 PRODUCT_MANUFACTURER := ECS
 PRODUCT_GMS_CLIENTID_BASE := android-ecs
 
-# Recovery watchdogd (keeps Intel Bay Trail iTCO_wdt fed so BIOS never hard-reboots at 60s)
-PRODUCT_PACKAGES += \
-    watchdogd
-
 # Default recovery properties (ADB + MTP over USB ConfigFS, Caracas TZ, permissive)
+# Note: in Android 9 / twrp-9.0, /sbin/watchdogd is a symlink to ../init (init multi-call binary)
 PRODUCT_DEFAULT_PROPERTY_OVERRIDES += \
     ro.product.board=baylake \
     ro.board.platform=baytrail \
