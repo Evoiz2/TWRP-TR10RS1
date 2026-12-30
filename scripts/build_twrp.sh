@@ -82,7 +82,7 @@ p = sys.argv[1]
 s = open(p, "r", encoding="utf-8").read()
 target = "    fbdev_blank(backend, true);\n    fbdev_blank(backend, false);\n"
 if target in s:
-    s = s.replace(target, "    // TR10RS1: skip redundant boot blank/unblank cycle on i915drmfb\n", 1)
+    s = s.replace(target, "    // TR10RS1: skip redundant boot blank/unblank cycle on i915drmfb\n    (void)backend;\n", 1)
     open(p, "w", encoding="utf-8", newline="\n").write(s)
     print("Patched graphics_fbdev.cpp cleanly (skipped boot blank/unblank)")
 PYEOF
