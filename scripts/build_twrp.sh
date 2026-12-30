@@ -110,6 +110,22 @@ open(p, "w", encoding="utf-8", newline="\n").write(s)
 print(f"Patched landscape_hdpi/ui.xml cleanly ({changed} Spanish-friendly font sizes)")
 PYEOF
 
+# Patch gui/gui.cpp: fix 500ms (2 FPS) stall during touch drag & eliminate 100%-CPU busy-spin in loopTimer()
+python3 - "$TWRP_WORK/bootable/recovery/gui/gui.cpp" << 'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+old_to = "long timeout = got_event ? 500000000 : 33333333;"
+new_to = "long timeout = 16666666; // TR10RS1: 60 FPS smooth drag (avoid 500ms 2-FPS Goodix stall)"
+old_spin = "\t\tinput_timeout_ms = 0;\n\t} while (1);"
+new_spin = "\t\tinput_timeout_ms = got_event ? 0 : 2;\n\t} while (1);"
+assert old_to in s, "FATAL: loopTimer timeout line not found in gui/gui.cpp"
+assert old_spin in s, "FATAL: loopTimer spin line not found in gui/gui.cpp"
+s = s.replace(old_to, new_to, 1).replace(old_spin, new_spin, 1)
+open(p, "w", encoding="utf-8", newline="\n").write(s)
+print("Patched gui/gui.cpp cleanly (60 FPS touch drag + 2ms poll instead of 100% CPU busy-spin)")
+PYEOF
+
 echo "[4/6] Building TWRP 3.7.0_9-0 (omni_TR10RS1_1-eng, x86 silvermont)..."
 # Android 9 build system requires python -> python2 and LC_ALL=C (prevents glibc 2.35 bison crash)
 PY2_BIN="$TWRP_WORK/.py2bin"
