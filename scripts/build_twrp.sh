@@ -467,6 +467,165 @@ open(p, "w", encoding="utf-8", newline="\n").write(s)
 print("Patched truetype.cpp cleanly (direct x86 A8 -> BGRA text fast-path)")
 PYEOF
 
+# Patch data.cpp: live AXP288 coulomb-counter battery percentage (charge_now/charge_full) + 5s refresh
+#  - AXP288 hardware freezes FG_RES (/capacity) while USB VBUS is attached even when discharging (-450 mA on PC USB),
+#    while the hardware coulomb counter (charge_now / charge_full) tracks every 1.456 mAh in real time!
+python3 - "$TWRP_WORK/bootable/recovery/data.cpp" << 'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+
+old_batt = """\telse if (varName == "tw_battery")
+\t{
+\t\tchar tmp[16];
+\t\tstatic char charging = ' ';
+\t\tstatic int lastVal = -1;
+\t\tstatic time_t nextSecCheck = 0;
+\t\tstruct timeval curTime;
+\t\tgettimeofday(&curTime, NULL);
+\t\tif (curTime.tv_sec > nextSecCheck)
+\t\t{
+\t\t\tchar cap_s[4];
+#ifdef TW_CUSTOM_BATTERY_PATH
+\t\t\tstring capacity_file = EXPAND(TW_CUSTOM_BATTERY_PATH);
+\t\t\tcapacity_file += "/capacity";
+\t\t\tFILE * cap = fopen(capacity_file.c_str(),"rt");
+#else
+\t\t\tFILE * cap = fopen("/sys/class/power_supply/battery/capacity","rt");
+#endif
+\t\t\tif (cap) {
+\t\t\t\tfgets(cap_s, 4, cap);
+\t\t\t\tfclose(cap);
+\t\t\t\tlastVal = atoi(cap_s);
+\t\t\t\tif (lastVal > 100)\tlastVal = 101;
+\t\t\t\tif (lastVal < 0)\tlastVal = 0;
+\t\t\t}
+#ifdef TW_CUSTOM_BATTERY_PATH
+\t\t\tstring status_file = EXPAND(TW_CUSTOM_BATTERY_PATH);
+\t\t\tstatus_file += "/status";
+\t\t\tcap = fopen(status_file.c_str(),"rt");
+#else
+\t\t\tcap = fopen("/sys/class/power_supply/battery/status","rt");
+#endif
+\t\t\tif (cap) {
+\t\t\t\tfgets(cap_s, 2, cap);
+\t\t\t\tfclose(cap);
+\t\t\t\tif (cap_s[0] == 'C')
+\t\t\t\t\tcharging = '+';
+\t\t\t\telse
+\t\t\t\t\tcharging = ' ';
+\t\t\t}
+\t\t\tnextSecCheck = curTime.tv_sec + 60;
+\t\t}
+
+\t\tsprintf(tmp, "%i%%%c", lastVal, charging);
+\t\tvalue = tmp;
+\t\treturn 0;
+\t}"""
+
+new_batt = """\telse if (varName == "tw_battery")
+\t{
+\t\tchar tmp[16];
+\t\tstatic char charging = ' ';
+\t\tstatic int lastVal = -1;
+\t\tstatic time_t nextSecCheck = 0;
+\t\tstruct timeval curTime;
+\t\tgettimeofday(&curTime, NULL);
+\t\tif (curTime.tv_sec >= nextSecCheck || curTime.tv_sec < nextSecCheck - 60)
+\t\t{
+\t\t\tchar cap_s[16];
+\t\t\tbool is_full = false;
+#ifdef TW_CUSTOM_BATTERY_PATH
+\t\t\tstring batt_dir = EXPAND(TW_CUSTOM_BATTERY_PATH);
+#else
+\t\t\tstring batt_dir = "/sys/class/power_supply/battery";
+#endif
+\t\t\tFILE * cap = fopen((batt_dir + "/status").c_str(), "rt");
+\t\t\tif (cap) {
+\t\t\t\tif (fgets(cap_s, sizeof(cap_s), cap)) {
+\t\t\t\t\tif (cap_s[0] == 'C')
+\t\t\t\t\t\tcharging = '+';
+\t\t\t\t\telse
+\t\t\t\t\t\tcharging = ' ';
+\t\t\t\t\tif (cap_s[0] == 'F')
+\t\t\t\t\t\tis_full = true;
+\t\t\t\t}
+\t\t\t\tfclose(cap);
+\t\t\t}
+\t\t\tlong long c_now = -1, c_full = -1;
+\t\t\tFILE * f_now = fopen((batt_dir + "/charge_now").c_str(), "rt");
+\t\t\tif (f_now) {
+\t\t\t\tif (fscanf(f_now, "%lld", &c_now) != 1) c_now = -1;
+\t\t\t\tfclose(f_now);
+\t\t\t}
+\t\t\tFILE * f_full = fopen((batt_dir + "/charge_full").c_str(), "rt");
+\t\t\tif (f_full) {
+\t\t\t\tif (fscanf(f_full, "%lld", &c_full) != 1) c_full = -1;
+\t\t\t\tfclose(f_full);
+\t\t\t}
+\t\t\tif (is_full) {
+\t\t\t\tlastVal = 100;
+\t\t\t} else if (c_full > 0 && c_now >= 0) {
+\t\t\t\t// TR10RS1: live hardware coulomb counter (AXP288 freezes /capacity while VBUS is attached)
+\t\t\t\tlong long pct = (c_now * 100LL + c_full / 2) / c_full;
+\t\t\t\tif (pct > 100) pct = 100;
+\t\t\t\tif (pct < 0) pct = 0;
+\t\t\t\tlastVal = (int)pct;
+\t\t\t} else {
+\t\t\t\tcap = fopen((batt_dir + "/capacity").c_str(), "rt");
+\t\t\t\tif (cap) {
+\t\t\t\t\tif (fgets(cap_s, sizeof(cap_s), cap)) {
+\t\t\t\t\t\tlastVal = atoi(cap_s);
+\t\t\t\t\t\tif (lastVal > 100) lastVal = 101;
+\t\t\t\t\t\tif (lastVal < 0) lastVal = 0;
+\t\t\t\t\t}
+\t\t\t\t\tfclose(cap);
+\t\t\t\t}
+\t\t\t}
+\t\t\tnextSecCheck = curTime.tv_sec + 5;
+\t\t}
+
+\t\tsprintf(tmp, "%i%%%c", lastVal, charging);
+\t\tvalue = tmp;
+\t\treturn 0;
+\t}"""
+
+assert old_batt in s, "FATAL: tw_battery block not found in data.cpp"
+s = s.replace(old_batt, new_batt, 1)
+open(p, "w", encoding="utf-8", newline="\n").write(s)
+print("Patched data.cpp cleanly (live AXP288 coulomb-counter battery % + 5s refresh)")
+PYEOF
+
+# Patch gui/text.cpp: fix upstream shared static updateCounter bug so dynamic topbar texts (battery/CPU/clock) always refresh
+python3 - "$TWRP_WORK/bootable/recovery/gui/text.cpp" << 'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+
+old_upd = """\tstatic int updateCounter = 3;
+
+\t// This hack just makes sure we update at least once a minute for things like clock and battery
+\tif (updateCounter)  updateCounter--;
+\telse
+\t{
+\t\tmVarChanged = 1;
+\t\tupdateCounter = 3;
+\t}
+
+\tif (mIsStatic || !mVarChanged)
+\t\treturn 0;"""
+
+new_upd = """\t// TR10RS1: always evaluate dynamic text widgets (battery/CPU/clock) on Update() instead of shared static counter
+\tif (mIsStatic && !mVarChanged)
+\t\treturn 0;
+\tmVarChanged = 0;"""
+
+assert old_upd in s, "FATAL: GUIText::Update block not found in gui/text.cpp"
+s = s.replace(old_upd, new_upd, 1)
+open(p, "w", encoding="utf-8", newline="\n").write(s)
+print("Patched gui/text.cpp cleanly (fixed dynamic battery/CPU/clock refresh)")
+PYEOF
+
 echo "[4/6] Building TWRP 3.7.0_9-0 (omni_TR10RS1_1-eng, x86 silvermont)..."
 # Android 9 build system requires python -> python2 and LC_ALL=C (prevents glibc 2.35 bison crash)
 PY2_BIN="$TWRP_WORK/.py2bin"
