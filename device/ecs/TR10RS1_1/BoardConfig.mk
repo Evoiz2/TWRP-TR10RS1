@@ -46,7 +46,7 @@ TW_DEFAULT_LANGUAGE := es
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/root/etc/twrp.fstab
 TW_BRIGHTNESS_PATH := "/sys/class/backlight/intel_backlight/brightness"
 TW_MAX_BRIGHTNESS := 100
-TW_DEFAULT_BRIGHTNESS := 70
+TW_DEFAULT_BRIGHTNESS := 55
 TW_SCREEN_BLANK_ON_BOOT := false
 
 # Power / Battery: AXP288 calibrated Fuel Gauge (6456 mAh + RS1_TCL_8100 OCV curve)
@@ -67,7 +67,7 @@ TW_EXCLUDE_PYTHON := true
 TW_EXCLUDE_NANO := true
 TW_INCLUDE_CRYPTO := false
 TW_NO_HAPTICS := true
-TW_NO_SCREEN_TIMEOUT := false
+# Leave TW_NO_SCREEN_TIMEOUT unset (TWRP checks ifdef, so setting it to false actually disabled timeout!)
 RECOVERY_SDCARD_ON_DATA := true
 BOARD_SUPPRESS_SECURE_ERASE := true
 
