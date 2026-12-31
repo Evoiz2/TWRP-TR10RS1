@@ -15,5 +15,5 @@
 /system         ext4     /dev/block/by-name/system                                          flags=display="System";backup=1;wipeingui
 /system_image   emmc     /dev/block/by-name/system                                          flags=display="System Image";backup=1;flashimg=1
 /data           ext4     /dev/block/by-name/data                                            flags=display="Data";length=-16384;wipeingui;wipeduringfactoryreset
-/external_sd    auto     /dev/block/tr10rs1_extsd1               /dev/block/tr10rs1_extsd   flags=display="MicroSD";storage;wipeingui;removable;fsflags="utf8"
+/external_sd    auto     /dev/block/mmcblk1p1                    /dev/block/mmcblk1         flags=display="MicroSD";storage;wipeingui;removable;fsflags="utf8"
 /usb_otg        auto     /dev/block/sda1                         /dev/block/sda             flags=display="USB-OTG";storage;wipeingui;removable;fsflags="utf8"
