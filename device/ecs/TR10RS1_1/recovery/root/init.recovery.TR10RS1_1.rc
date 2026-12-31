@@ -66,8 +66,8 @@ on boot
     write /sys/bus/pci/devices/0000:00:1f.0/power/control auto
     chown root root /sys/class/backlight/intel_backlight/brightness
     chmod 0664 /sys/class/backlight/intel_backlight/brightness
-    # Comfortable default backlight (55/100) to reduce display heat; adjustable up to 100 in Settings
-    write /sys/class/backlight/intel_backlight/brightness 55
+    # Low-heat default backlight (25/100) to minimize power/thermals; adjustable up to 100 in Settings
+    write /sys/class/backlight/intel_backlight/brightness 25
     # Re-run storage mapper once more in case external MicroSD probed slightly later
     exec u:r:recovery:s0 root root -- /sbin/tr10rs1_init_storage.sh
     write /sys/kernel/config/usb_gadget/g1/strings/0x409/serialnumber ${ro.serialno}

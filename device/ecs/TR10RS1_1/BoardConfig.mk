@@ -46,7 +46,7 @@ TW_DEFAULT_LANGUAGE := es
 TARGET_RECOVERY_FSTAB := $(DEVICE_PATH)/recovery/root/etc/twrp.fstab
 TW_BRIGHTNESS_PATH := "/sys/class/backlight/intel_backlight/brightness"
 TW_MAX_BRIGHTNESS := 100
-TW_DEFAULT_BRIGHTNESS := 55
+TW_DEFAULT_BRIGHTNESS := 25
 TW_SCREEN_BLANK_ON_BOOT := false
 
 # Power / Battery: AXP288 calibrated Fuel Gauge (6456 mAh + RS1_TCL_8100 OCV curve)
