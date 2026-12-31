@@ -626,6 +626,56 @@ open(p, "w", encoding="utf-8", newline="\n").write(s)
 print("Patched gui/text.cpp cleanly (fixed dynamic battery/CPU/clock refresh)")
 PYEOF
 
+# Patch system/core/libziparchive/unzip.cpp: stream `unzip -p` via ProcessZipEntryContents (64 KiB RAM)
+# instead of `new uint8_t[entry.uncompressed_length]` which crashes with std::bad_alloc on 1 GB RAM
+# when flashing large ROM ZIPs (e.g. 1.9 GB raw system.img via ADB Sideload or MicroSD).
+python3 - "$TWRP_WORK/system/core/libziparchive/unzip.cpp" << 'PYEOF'
+import sys
+p = sys.argv[1]
+s = open(p, "r", encoding="utf-8").read()
+
+old_fn = """static void ExtractToPipe(ZipArchiveHandle zah, ZipEntry& entry, const std::string& name) {
+  // We need to extract to memory because ExtractEntryToFile insists on
+  // being able to seek and truncate, and you can't do that with stdout.
+  uint8_t* buffer = new uint8_t[entry.uncompressed_length];
+  int err = ExtractToMemory(zah, &entry, buffer, entry.uncompressed_length);
+  if (err < 0) {
+    error(1, 0, "failed to extract %s: %s", name.c_str(), ErrorCodeString(err));
+  }
+  if (!android::base::WriteFully(1, buffer, entry.uncompressed_length)) {
+    error(1, errno, "failed to write %s to stdout", name.c_str());
+  }
+  delete[] buffer;
+}"""
+
+new_fn = """static void ExtractToPipe(ZipArchiveHandle zah, ZipEntry& entry, const std::string& name) {
+  // TR10RS1: stream chunks to stdout via ProcessZipEntryContents (64 KiB RAM)
+  // instead of allocating entry.uncompressed_length (fixes std::bad_alloc on 1 GB RAM).
+  int write_errno = 0;
+  int err = ProcessZipEntryContents(
+      zah, &entry,
+      [](const uint8_t* data, size_t data_size, void* cookie) -> bool {
+        if (!android::base::WriteFully(1, data, data_size)) {
+          *reinterpret_cast<int*>(cookie) = errno;
+          return false;
+        }
+        return true;
+      },
+      &write_errno);
+  if (write_errno != 0) {
+    error(1, write_errno, "failed to write %s to stdout", name.c_str());
+  }
+  if (err < 0) {
+    error(1, 0, "failed to extract %s: %s", name.c_str(), ErrorCodeString(err));
+  }
+}"""
+
+assert old_fn in s, "FATAL: ExtractToPipe block not found in system/core/libziparchive/unzip.cpp"
+s = s.replace(old_fn, new_fn, 1)
+open(p, "w", encoding="utf-8", newline="\n").write(s)
+print("Patched system/core/libziparchive/unzip.cpp cleanly (streaming ProcessZipEntryContents for unzip -p)")
+PYEOF
+
 echo "[4/6] Building TWRP 3.7.0_9-0 (omni_TR10RS1_1-eng, x86 silvermont)..."
 # Android 9 build system requires python -> python2 and LC_ALL=C (prevents glibc 2.35 bison crash)
 PY2_BIN="$TWRP_WORK/.py2bin"
