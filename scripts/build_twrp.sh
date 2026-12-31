@@ -131,8 +131,8 @@ python3 - "$TWRP_WORK/bootable/recovery/mtp/ffs/MtpFfsHandle.cpp" << 'PYEOF'
 import sys
 p = sys.argv[1]
 s = open(p, "r", encoding="utf-8").read()
-old = "if (poll(mPollFds, 2, 0) == -1)"
-new = "if (poll(mPollFds, 2, -1) == -1) // TR10RS1: block until USB event (fixes 100% CPU busy-spin & heat)"
+old = "if (poll(mPollFds, 2, 0) == -1) {"
+new = "if (poll(mPollFds, 2, -1) == -1) { /* TR10RS1: block until USB event (fixes 100% CPU busy-spin & heat) */"
 assert old in s, "FATAL: poll(mPollFds, 2, 0) not found in MtpFfsHandle.cpp"
 s = s.replace(old, new, 1)
 open(p, "w", encoding="utf-8", newline="\n").write(s)
